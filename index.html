@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Panel</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font:15px -apple-system,Segoe UI,sans-serif;color:#1f2937;background:#f8fafc}
+#login{max-width:340px;margin:0 auto;padding:22vh 20px 0}#login input[type=password]{width:100%;padding:11px;font-size:16px;border:1px solid #cbd5e1;border-radius:8px}
+#login button{width:100%;margin-top:12px;padding:11px;font-size:16px;border:0;border-radius:8px;background:#1f2937;color:#fff}
+#login label{display:block;margin-top:12px}#msg{min-height:22px;margin-top:12px;color:#b45309}
+#app{display:none;height:100%;flex-direction:column}nav{display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid #e2e8f0;background:#fff}
+nav button{border:0;background:none;padding:8px 12px;border-radius:8px;font-size:14px}nav button.on{background:#e2e8f0;font-weight:600}
+#out{margin-left:auto;color:#64748b}#view{flex:1;min-height:0;position:relative}iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#load{padding:30px;text-align:center;color:#64748b}
+</style></head><body>
+<form id="login"><input id="pw" type="password" placeholder="Şifre" aria-label="Şifre" autocomplete="current-password" autofocus>
+<label><input id="rem" type="checkbox" checked> Bu cihazda hatırla</label><button>Aç</button><div id="msg" role="status"></div></form>
+<div id="app"><nav id="nav"></nav><div id="view"><div id="load">Yükleniyor…</div></div></div>
+<script>
+const T={paper:"Paper trading",focus:"Focus list",dashboard:"Dashboard"},$=i=>document.getElementById(i),frames={};let meta,key;
+const db=(m,f)=>new Promise((ok,no)=>{const r=indexedDB.open("panel",1);r.onupgradeneeded=()=>r.result.createObjectStore("k");
+ r.onerror=()=>no(r.error);r.onsuccess=()=>{const q=f(r.result.transaction("k",m).objectStore("k"));q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}});
+async function derive(pw){const b=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+ const salt=Uint8Array.from(meta.salt.match(/../g),x=>parseInt(x,16));
+ return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:meta.iter},b,{name:"AES-GCM",length:256},false,["decrypt"])}
+async function open_(n,k){const r=await fetch(n+".bin",{cache:"no-cache"});if(!r.ok)throw new Error("indirilemedi");const d=await r.arrayBuffer();
+ const p=await crypto.subtle.decrypt({name:"AES-GCM",iv:d.slice(0,12),additionalData:new TextEncoder().encode(n)},k,d.slice(12));
+ return new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream("gzip"))).blob()}
+async function show(n){for(const b of $("nav").children)b.classList.toggle("on",b.dataset.n===n);for(const f in frames)frames[f].hidden=f!==n;
+ if(frames[n])return;$("load").hidden=false;$("load").textContent="Yükleniyor…";
+ try{const b=await open_(n,key),f=document.createElement("iframe");f.title=T[n];f.src=URL.createObjectURL(new Blob([b],{type:"text/html;charset=utf-8"}));
+  frames[n]=f;f.hidden=!document.querySelector('nav .on[data-n="'+n+'"]');$("view").append(f);$("load").hidden=true}catch(e){$("load").textContent="Açılamadı: "+e.message}}
+async function enter(k){await open_(meta.files.includes("focus")?"focus":meta.files[0],k);key=k;$("login").style.display="none";$("app").style.display="flex";
+ for(const n of meta.files){const b=document.createElement("button");b.textContent=T[n]||n;b.dataset.n=n;b.onclick=()=>show(n);$("nav").append(b)}
+ const o=document.createElement("button");o.id="out";o.textContent="Çıkış";o.onclick=async()=>{await db("readwrite",s=>s.clear());location.reload()};$("nav").append(o);show(meta.files[0])}
+const ready=fetch("meta.json",{cache:"no-cache"}).then(r=>r.json()).then(async m=>{meta=m;try{const k=await db("readonly",s=>s.get("key"));if(k)await enter(k)}catch(e){}});
+$("login").onsubmit=async e=>{e.preventDefault();$("msg").textContent="Açılıyor…";
+ try{await ready;const k=await derive($("pw").value);await enter(k);$("pw").value="";if($("rem").checked)await db("readwrite",s=>s.put(k,"key")).catch(()=>{})}
+ catch(x){$("msg").textContent=x.name==="OperationError"?"Şifre yanlış":"Açılamadı: "+x.message}};
+</script></body></html>
